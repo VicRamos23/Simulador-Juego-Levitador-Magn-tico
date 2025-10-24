@@ -1,0 +1,599 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Levitador Magnético</title>
+<style>
+  * {
+    box-sizing: border-box;
+  }
+  
+  body {
+    margin: 0;
+    background: radial-gradient(circle at 50% 20%, #1a1f3a, #0a0f25, #02040a);
+    min-height: 100vh;
+    overflow-x: hidden;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    color: #bde0ff;
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    padding: 20px;
+  }
+  
+  .game-container {
+    display: flex;
+    gap: 20px;
+    align-items: flex-start;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  
+  .canvas-wrapper {
+    position: relative;
+  }
+  
+  canvas {
+    background: linear-gradient(180deg, rgba(10, 15, 37, 0.8) 0%, rgba(5, 8, 20, 0.9) 100%);
+    border: 2px solid rgba(100, 130, 255, 0.3);
+    border-radius: 12px;
+    box-shadow: 0 0 40px rgba(68, 104, 255, 0.4), inset 0 0 60px rgba(0, 0, 0, 0.5);
+  }
+  
+  .status-overlay {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    font-size: 28px;
+    font-weight: bold;
+    color: #fff;
+    text-shadow: 0 0 20px rgba(255, 68, 68, 0.8), 0 2px 4px rgba(0, 0, 0, 0.8);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.3s;
+    text-align: center;
+    padding: 20px;
+    background: rgba(0, 0, 0, 0.7);
+    border-radius: 12px;
+    backdrop-filter: blur(10px);
+  }
+  
+  .status-overlay.show {
+    opacity: 1;
+  }
+  
+  .sidebar {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    max-width: 280px;
+  }
+  
+  .panel {
+    background: rgba(15, 20, 40, 0.7);
+    border: 1px solid rgba(100, 130, 255, 0.3);
+    border-radius: 12px;
+    padding: 16px;
+    backdrop-filter: blur(10px);
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+  }
+  
+  .panel h3 {
+    margin: 0 0 12px 0;
+    font-size: 16px;
+    color: #7af;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    border-bottom: 2px solid rgba(100, 130, 255, 0.3);
+    padding-bottom: 8px;
+  }
+  
+  .stat-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin: 8px 0;
+    font-size: 14px;
+  }
+  
+  .stat-label {
+    color: #9cb8d4;
+  }
+  
+  .stat-value {
+    font-weight: bold;
+    font-family: 'Courier New', monospace;
+    color: #7af;
+    font-size: 16px;
+  }
+  
+  .power-bar-container {
+    width: 100%;
+    height: 24px;
+    background: rgba(0, 0, 0, 0.5);
+    border-radius: 12px;
+    overflow: hidden;
+    border: 1px solid rgba(100, 130, 255, 0.3);
+    margin: 8px 0;
+  }
+  
+  .power-bar {
+    height: 100%;
+    background: linear-gradient(90deg, #4468ff, #6688ff, #88aaff);
+    transition: width 0.1s ease-out;
+    box-shadow: 0 0 15px rgba(68, 104, 255, 0.8);
+    position: relative;
+  }
+  
+  .power-bar::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 50%;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.3), transparent);
+  }
+  
+  .controls-hint {
+    font-size: 13px;
+    line-height: 1.6;
+    color: #9cb8d4;
+    margin-top: 8px;
+  }
+  
+  .controls-hint kbd {
+    display: inline-block;
+    padding: 2px 6px;
+    background: rgba(100, 130, 255, 0.2);
+    border: 1px solid rgba(100, 130, 255, 0.4);
+    border-radius: 4px;
+    font-family: monospace;
+    font-size: 12px;
+    color: #7af;
+  }
+  
+  .objective {
+    font-size: 13px;
+    line-height: 1.6;
+    color: #9cb8d4;
+    background: rgba(68, 104, 255, 0.1);
+    padding: 10px;
+    border-radius: 8px;
+    border-left: 3px solid #4468ff;
+  }
+  
+  .best-time {
+    color: #ffcc00;
+    font-weight: bold;
+    font-size: 16px;
+  }
+  
+  .zone-indicator {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 8px 0;
+  }
+  
+  .zone-dot {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: #333;
+    box-shadow: 0 0 5px rgba(0, 0, 0, 0.5);
+    transition: all 0.3s;
+  }
+  
+  .zone-dot.active {
+    box-shadow: 0 0 15px currentColor;
+  }
+  
+  .zone-dot.danger { background: #f44; }
+  .zone-dot.danger.active { box-shadow: 0 0 15px #f44; }
+  .zone-dot.warning { background: #fa0; }
+  .zone-dot.warning.active { box-shadow: 0 0 15px #fa0; }
+  .zone-dot.safe { background: #4f4; }
+  .zone-dot.safe.active { box-shadow: 0 0 15px #4f4; }
+  
+  @keyframes pulse {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.05); }
+  }
+  
+  .pulsing {
+    animation: pulse 2s ease-in-out infinite;
+  }
+
+  @media (max-width: 768px) {
+    .game-container {
+      flex-direction: column;
+      align-items: center;
+    }
+    
+    .sidebar {
+      max-width: 400px;
+      width: 100%;
+    }
+  }
+</style>
+</head>
+<body>
+
+<div class="game-container">
+  <div class="canvas-wrapper">
+    <canvas id="game" width="400" height="500"></canvas>
+    <div class="status-overlay" id="status"></div>
+  </div>
+  
+  <div class="sidebar">
+    <div class="panel">
+      <h3>⚡ Control Magnético</h3>
+      <div class="stat-row">
+        <span class="stat-label">Potencia:</span>
+        <span class="stat-value" id="powerValue">0.50</span>
+      </div>
+      <div class="power-bar-container">
+        <div class="power-bar" id="powerBar" style="width: 50%"></div>
+      </div>
+      <div class="controls-hint">
+        <kbd>↑</kbd> Aumentar | <kbd>↓</kbd> Disminuir<br>
+        <kbd>R</kbd> Reiniciar
+      </div>
+    </div>
+    
+    <div class="panel">
+      <h3>📊 Estadísticas</h3>
+      <div class="stat-row">
+        <span class="stat-label">Tiempo:</span>
+        <span class="stat-value" id="timeValue">0.0s</span>
+      </div>
+      <div class="stat-row">
+        <span class="stat-label">Mejor tiempo:</span>
+        <span class="stat-value best-time" id="bestTime">0.0s</span>
+      </div>
+      <div class="stat-row">
+        <span class="stat-label">Altura:</span>
+        <span class="stat-value" id="heightValue">0</span>
+      </div>
+      <div class="stat-row">
+        <span class="stat-label">Velocidad:</span>
+        <span class="stat-value" id="velocityValue">0.00</span>
+      </div>
+    </div>
+    
+    <div class="panel">
+      <h3>🎯 Estado de Zona</h3>
+      <div class="zone-indicator">
+        <div class="zone-dot danger" id="zoneDanger"></div>
+        <span class="stat-label">Zona de peligro</span>
+      </div>
+      <div class="zone-indicator">
+        <div class="zone-dot warning" id="zoneWarning"></div>
+        <span class="stat-label">Zona de precaución</span>
+      </div>
+      <div class="zone-indicator">
+        <div class="zone-dot safe" id="zoneSafe"></div>
+        <span class="stat-label">Zona segura</span>
+      </div>
+    </div>
+    
+    <div class="panel">
+      <h3>🎮 Objetivo</h3>
+      <div class="objective">
+        Mantén la bola levitando sin que toque el imán ni caiga al suelo. ¡Intenta sobrevivir el mayor tiempo posible!
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const statusEl = document.getElementById('status');
+let H = canvas.height, W = canvas.width;
+
+// Elementos UI
+const powerValueEl = document.getElementById('powerValue');
+const powerBarEl = document.getElementById('powerBar');
+const timeValueEl = document.getElementById('timeValue');
+const bestTimeEl = document.getElementById('bestTime');
+const heightValueEl = document.getElementById('heightValue');
+const velocityValueEl = document.getElementById('velocityValue');
+const zoneDangerEl = document.getElementById('zoneDanger');
+const zoneWarningEl = document.getElementById('zoneWarning');
+const zoneSafeEl = document.getElementById('zoneSafe');
+
+// Parámetros físicos
+const g = 0.5;
+let power = 0.5;
+const k = 8000;
+const m = 1;
+const dt = 0.016;
+const damping = 0.98;
+const magnetY = 80;
+const floorY = H - 20;
+
+let y = 300;
+let vy = 0;
+let running = true;
+let gameOver = false;
+let startTime = Date.now();
+let currentTime = 0;
+let bestTime = 0;
+
+// Partículas decorativas
+let particles = [];
+
+class Particle {
+  constructor(x, y, vx, vy, color) {
+    this.x = x;
+    this.y = y;
+    this.vx = vx;
+    this.vy = vy;
+    this.color = color;
+    this.life = 1;
+    this.decay = 0.01 + Math.random() * 0.02;
+  }
+  
+  update() {
+    this.x += this.vx;
+    this.y += this.vy;
+    this.vy += 0.1;
+    this.life -= this.decay;
+  }
+  
+  draw() {
+    ctx.globalAlpha = this.life;
+    ctx.fillStyle = this.color;
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, 2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+}
+
+function createParticles(x, y, count, color) {
+  for (let i = 0; i < count; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 1 + Math.random() * 2;
+    particles.push(new Particle(
+      x, y,
+      Math.cos(angle) * speed,
+      Math.sin(angle) * speed,
+      color
+    ));
+  }
+}
+
+// Controles
+window.addEventListener('keydown', e => {
+  if (e.key === 'ArrowUp') {
+    power = Math.min(1.0, power + 0.02);
+  }
+  if (e.key === 'ArrowDown') {
+    power = Math.max(0, power - 0.02);
+  }
+  if (e.key === 'r' || e.key === 'R') {
+    if (gameOver) resetGame();
+  }
+});
+
+function resetGame() {
+  y = 300;
+  vy = 0;
+  power = 0.5;
+  gameOver = false;
+  running = true;
+  startTime = Date.now();
+  currentTime = 0;
+  particles = [];
+  statusEl.classList.remove('show');
+}
+
+function showStatus(msg) {
+  statusEl.innerHTML = msg;
+  statusEl.classList.add('show');
+}
+
+function updateUI() {
+  powerValueEl.textContent = power.toFixed(2);
+  powerBarEl.style.width = (power * 100) + '%';
+  
+  if (!gameOver) {
+    currentTime = (Date.now() - startTime) / 1000;
+    timeValueEl.textContent = currentTime.toFixed(1) + 's';
+  }
+  
+  heightValueEl.textContent = Math.round(floorY - y) + ' px';
+  velocityValueEl.textContent = Math.abs(vy).toFixed(2);
+  
+  // Actualizar indicadores de zona
+  zoneDangerEl.classList.remove('active');
+  zoneWarningEl.classList.remove('active');
+  zoneSafeEl.classList.remove('active');
+  
+  const height = floorY - y;
+  if (height < 80 || y < magnetY + 50) {
+    zoneDangerEl.classList.add('active');
+  } else if (height < 150 || y < magnetY + 100) {
+    zoneWarningEl.classList.add('active');
+  } else {
+    zoneSafeEl.classList.add('active');
+  }
+}
+
+function step() {
+  if (running && !gameOver) {
+    const d = Math.max(1, y - magnetY);
+    const Fm = k * power / (d * d);
+    const Fg = m * g;
+    const a = (Fm - Fg) / m;
+
+    vy += a * dt;
+    vy *= damping;
+    y += vy;
+
+    // Generar partículas aleatorias alrededor de la bola
+    if (Math.random() < 0.3) {
+      const angle = Math.random() * Math.PI * 2;
+      const dist = 20;
+      createParticles(
+        W/2 + Math.cos(angle) * dist,
+        y + Math.sin(angle) * dist,
+        1,
+        `hsla(${200 + power * 50}, 80%, 70%, 1)`
+      );
+    }
+
+    if (y >= floorY - 18) {
+      y = floorY - 18;
+      vy = 0;
+      gameOver = true;
+      if (currentTime > bestTime) {
+        bestTime = currentTime;
+        bestTimeEl.textContent = bestTime.toFixed(1) + 's';
+      }
+      createParticles(W/2, y, 30, '#f44');
+      showStatus('💥 ¡La bola cayó!<br><small>Presiona R para reiniciar</small>');
+    }
+    
+    if (y <= magnetY + 30) {
+      y = magnetY + 30;
+      vy = 0;
+      gameOver = true;
+      if (currentTime > bestTime) {
+        bestTime = currentTime;
+        bestTimeEl.textContent = bestTime.toFixed(1) + 's';
+      }
+      createParticles(W/2, y, 30, '#44f');
+      showStatus('🧲 ¡Se pegó al imán!<br><small>Presiona R para reiniciar</small>');
+    }
+  }
+  
+  // Actualizar partículas
+  particles = particles.filter(p => {
+    p.update();
+    return p.life > 0;
+  });
+
+  updateUI();
+  draw();
+  requestAnimationFrame(step);
+}
+
+function draw() {
+  ctx.clearRect(0, 0, W, H);
+
+  // Dibujar partículas
+  particles.forEach(p => p.draw());
+
+  // Líneas de campo magnético animadas
+  const fieldOpacity = power * 0.15;
+  const time = Date.now() / 1000;
+  
+  for (let i = 0; i < 6; i++) {
+    ctx.strokeStyle = `rgba(68, 104, 255, ${fieldOpacity * (1 - i / 6)})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    const radius = 30 + i * 25 + Math.sin(time * 2 + i) * 5;
+    ctx.arc(W/2, magnetY, radius, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // Imán con efecto 3D
+  const magnetGlow = ctx.createLinearGradient(W/2 - 60, magnetY - 15, W/2 + 60, magnetY + 15);
+  magnetGlow.addColorStop(0, '#3355dd');
+  magnetGlow.addColorStop(0.5, '#5577ff');
+  magnetGlow.addColorStop(1, '#3355dd');
+  
+  // Sombra del imán
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
+  ctx.fillRect(W/2 - 60, magnetY + 12, 120, 4);
+  
+  ctx.fillStyle = magnetGlow;
+  ctx.fillRect(W/2 - 60, magnetY - 12, 120, 24);
+  
+  // Brillo del imán
+  ctx.fillStyle = `rgba(68, 104, 255, ${power * 0.4})`;
+  ctx.fillRect(W/2 - 60, magnetY - 12, 120, 24);
+  
+  // Texto en el imán
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+  ctx.font = 'bold 12px monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText('IMÁN', W/2, magnetY + 4);
+  ctx.textAlign = 'left';
+
+  // Zonas de peligro visuales
+  ctx.fillStyle = 'rgba(255, 68, 68, 0.05)';
+  ctx.fillRect(0, magnetY, W, 70);
+  ctx.fillRect(0, floorY - 80, W, 80);
+  
+  ctx.fillStyle = 'rgba(255, 170, 0, 0.05)';
+  ctx.fillRect(0, magnetY + 70, W, 50);
+  ctx.fillRect(0, floorY - 150, W, 70);
+
+  // Sombra de la bola
+  const shadowY = floorY - 2;
+  const shadowSize = 18 * (1 - (shadowY - y) / 400);
+  const shadowGrad = ctx.createRadialGradient(W/2, shadowY, 0, W/2, shadowY, shadowSize);
+  shadowGrad.addColorStop(0, 'rgba(0, 0, 0, 0.3)');
+  shadowGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = shadowGrad;
+  ctx.beginPath();
+  ctx.arc(W/2, shadowY, shadowSize, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Bola con efecto metálico
+  const ballGrad = ctx.createRadialGradient(W/2 - 6, y - 6, 2, W/2, y, 18);
+  ballGrad.addColorStop(0, '#ffffff');
+  ballGrad.addColorStop(0.2, '#e0f0ff');
+  ballGrad.addColorStop(0.6, '#88bbff');
+  ballGrad.addColorStop(1, gameOver ? '#663344' : '#224466');
+  
+  ctx.beginPath();
+  ctx.arc(W/2, y, 18, 0, Math.PI * 2);
+  ctx.fillStyle = ballGrad;
+  ctx.fill();
+  
+  // Brillo de la bola
+  ctx.strokeStyle = `rgba(170, 238, 255, ${gameOver ? 0.3 : 0.7})`;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  
+  // Reflejo en la bola
+  ctx.beginPath();
+  ctx.arc(W/2 - 5, y - 5, 4, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.6)';
+  ctx.fill();
+
+  // Suelo con efecto de rejilla
+  for (let i = 0; i < W; i += 20) {
+    ctx.strokeStyle = 'rgba(100, 130, 255, 0.1)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(i, floorY);
+    ctx.lineTo(i, H);
+    ctx.stroke();
+  }
+  
+  ctx.fillStyle = 'rgba(100, 130, 255, 0.15)';
+  ctx.fillRect(0, floorY, W, 3);
+  
+  // Reflejo del suelo
+  const floorGrad = ctx.createLinearGradient(0, floorY, 0, H);
+  floorGrad.addColorStop(0, 'rgba(68, 104, 255, 0.1)');
+  floorGrad.addColorStop(1, 'rgba(68, 104, 255, 0)');
+  ctx.fillStyle = floorGrad;
+  ctx.fillRect(0, floorY, W, H - floorY);
+}
+
+step();
+</script>
+
+</body>
+</html>
